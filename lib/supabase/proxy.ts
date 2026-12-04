@@ -6,6 +6,11 @@ export async function updateSession(request: NextRequest) {
     request,
   })
 
+  // The public front page must render even when Supabase is paused or unreachable.
+  if (request.nextUrl.pathname === "/") {
+    return supabaseResponse
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
@@ -37,9 +42,19 @@ export async function updateSession(request: NextRequest) {
     )
 
     // Refresh session if exists
+    // A paused Supabase project can hang instead of failing fast; don't let it stall every page.
+    const authResult = await Promise.race([
+      supabase.auth.getUser(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+    ])
+
+    if (!authResult) {
+      return supabaseResponse
+    }
+
     const {
       data: { user },
-    } = await supabase.auth.getUser()
+    } = authResult
 
     // Protected routes - redirect to login if not authenticated
     const isProtectedRoute = 
